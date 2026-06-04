@@ -1,0 +1,83 @@
+<template>
+  <div>
+    <slot></slot>
+  </div>
+</template>
+
+<script setup lang="ts">
+import VectorSource, { type Options } from "ol/source/Vector";
+import type VectorLayer from "ol/layer/Vector";
+import type HeatmapLayer from "ol/layer/Heatmap";
+import WebGLVectorLayer from "ol/layer/WebGLVector";
+import type { Ref } from "vue";
+import { inject, provide, watch } from "vue";
+import type { VectorSourceEvents } from "@/composables/useOpenLayersEvents";
+import useSource from "@/composables/useSource";
+import type Feature from "ol/Feature";
+import { Collection } from "ol";
+
+// prevent warnings caused by event pass-through via useOpenLayersEvents composable
+defineOptions({
+  inheritAttrs: false,
+});
+
+const props = withDefaults(defineProps<Options<Feature>>(), {
+  overlaps: true,
+  useSpatialIndex: true,
+  wrapX: true,
+});
+defineEmits<VectorSourceEvents>();
+
+const vectorLayer = inject<Ref<VectorLayer<VectorSource<Feature>>> | null>(
+  "vectorLayer",
+  null,
+);
+const heatmapLayer = inject<Ref<HeatmapLayer> | null>("heatmapLayer", null);
+const webglVectorLayer = inject<Ref<WebGLVectorLayer> | null>(
+  "webglVectorLayer",
+  null,
+);
+const layer = heatmapLayer || vectorLayer || webglVectorLayer;
+
+const { source, updateSource } = useSource(VectorSource, layer, props);
+
+watch(
+  () => props.features,
+  (updatedFeatures, oldFeatures) => {
+    if (updatedFeatures !== oldFeatures) {
+      source.value.clear();
+      if (updatedFeatures) {
+        const featureArray =
+          updatedFeatures instanceof Collection
+            ? updatedFeatures.getArray()
+            : updatedFeatures;
+        source.value.addFeatures(featureArray);
+      }
+    }
+    updateSource();
+  },
+  { deep: true },
+);
+
+watch(
+  () => props.url,
+  (updatedUrl, newUrl) => {
+    if (updatedUrl !== newUrl) {
+      source.value.clear();
+      if (updatedUrl) {
+        source.value.setUrl(updatedUrl);
+        source.value.refresh();
+      }
+    }
+
+    updateSource();
+  },
+);
+
+provide("vectorSource", source);
+
+defineExpose({
+  layer,
+  source,
+});
+</script>
